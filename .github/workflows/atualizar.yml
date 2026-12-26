@@ -1,1 +1,67 @@
+name: Atualizar playlist M3U (Pomfy)
 
+on:
+  schedule:
+    # a cada 6 horas (como pedido). Os links do CDN valem ~3h; se quiser a lista
+    # sempre fresca, troque por: '0 */2 * * *'
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: atualizar-playlist
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Coletar catalogo, resolver links e gerar M3U
+        run: python coletor.py --concorrencia 6
+
+      - name: Publicar arquivos do site
+        run: |
+          mkdir -p public
+          cp pomfy.m3u public/pomfy.m3u
+          cp data/relatorio.json public/relatorio.json 2>/dev/null || true
+          printf '<!doctype html><meta charset="utf-8"><title>Pomfy M3U</title><h1>Playlist Pomfy</h1><p><a href="pomfy.m3u">pomfy.m3u</a></p>' > public/index.html
+
+      - name: Salvar estado e playlist no repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pomfy.m3u data/estado.json data/relatorio.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "chore: atualizar playlist ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git pull --rebase || true
+          git push || true
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4
