@@ -105,11 +105,14 @@ def escolher_fonte(sources: list) -> str:
 
 
 class Coletor:
-    def __init__(self, limite: int = 0, concorrencia: int = 6, max_falhas: int = 1):
+    def __init__(self, limite: int = 0, concorrencia: int = 20, max_falhas: int = 1,
+                 ffmpeg_conc: int = 16):
         self.limite = limite
-        self.sem = asyncio.Semaphore(concorrencia)
-        self.sem_ffmpeg = asyncio.Semaphore(max(1, min(4, concorrencia)))
+        self.sem = asyncio.Semaphore(concorrencia)                 # metadados / filme-data
+        self.sem_resolver = asyncio.Semaphore(max(2, concorrencia // 2))  # player (captcha/playback)
+        self.sem_ffmpeg = asyncio.Semaphore(ffmpeg_conc)           # teste de reprodução
         self.max_falhas = max_falhas
+        self._feitos = 0
         self._key_idx = 0
         self._fp = None
         self._fp_lock = asyncio.Lock()
@@ -297,14 +300,15 @@ class Coletor:
     async def toca(self, url: str) -> bool:
         cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-user_agent", UA_VLC,
                "-headers", "Referer: https://pomfy.my/\r\n",
-               "-i", url, "-t", "4", "-map", "0:v:0?", "-map", "0:a:0?",
+               "-probesize", "2000000", "-analyzeduration", "2000000",
+               "-i", url, "-t", "2", "-map", "0:v:0?", "-map", "0:a:0?",
                "-f", "null", "-"]
         async with self.sem_ffmpeg:
             try:
                 proc = await asyncio.create_subprocess_exec(
                     *cmd, stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.PIPE)
-                _, err = await asyncio.wait_for(proc.communicate(), timeout=90)
+                _, err = await asyncio.wait_for(proc.communicate(), timeout=60)
                 return proc.returncode == 0
             except Exception:
                 try:
@@ -314,43 +318,73 @@ class Coletor:
                 return False
 
     # ---------------- pipeline de um filme ----------------
-    async def processar(self, sess, mid: int, estado: dict) -> dict:
-        async with self.sem:
-            info = await self.tmdb_filme(sess, mid)
-            nome = (info.get("title") or info.get("name") or "").strip()
-            if not nome:
-                nome = f"Filme {mid}"
-            gens = info.get("genres") or []
-            if gens:
-                # usa o gênero principal (primeiro da lista do TMDB, como no site)
-                cat = gens[0]["name"]
-            else:
-                cat = "Filmes"
-            logo = ""
-            if info.get("poster_path"):
-                logo = f"https://image.tmdb.org/t/p/w500{info['poster_path']}"
-            code = await self.codigo_player(sess, mid)
-            url = ""
-            if code:
+    async def meta(self, sess, mid: int, cache: dict) -> dict:
+        m = cache.get(str(mid))
+        if m and m.get("nome"):
+            return m
+        info = await self.tmdb_filme(sess, mid)
+        nome = (info.get("title") or info.get("name") or "").strip() or f"Filme {mid}"
+        gens = info.get("genres") or []
+        cat = gens[0]["name"] if gens else "Filmes"
+        logo = ""
+        if info.get("poster_path"):
+            logo = f"https://image.tmdb.org/t/p/w500{info['poster_path']}"
+        m = {"nome": nome, "categoria": cat, "logo": logo}
+        cache[str(mid)] = m
+        return m
+
+    async def _tentar_resolver(self, sess, code: str) -> str:
+        for t in range(2):
+            async with self.sem_resolver:
                 url = await self.resolver_stream(sess, code)
-            ok = False
             if url:
-                ok = await self.toca(url)
-            antigo = estado["canais"].get(str(mid)) or {}
-            agora = agora_iso()
-            item = {
-                "id": mid, "nome": nome, "categoria": cat, "logo": logo,
-                "codigo": code, "url": url if ok else (antigo.get("url") or ""),
-                "ativo": bool(ok),
-                "primeiro_visto": antigo.get("primeiro_visto") or agora,
-                "ultimo_ok": agora if ok else antigo.get("ultimo_ok", ""),
-                "falhas": 0 if ok else int(antigo.get("falhas", 0)) + 1,
-                "ultimo_teste": agora,
-            }
-            return item
+                return url
+            await asyncio.sleep(0.8 + t)
+        return ""
+
+    async def processar(self, sess, mid: int, estado: dict, meta_cache: dict) -> dict:
+        async with self.sem:
+            m = await self.meta(sess, mid, meta_cache)
+        antigo = estado["canais"].get(str(mid)) or {}
+        code = antigo.get("codigo") or ""
+        if not code:
+            async with self.sem:
+                code = await self.codigo_player(sess, mid)
+        url = await self._tentar_resolver(sess, code) if code else ""
+        if not url:
+            # código pode ter mudado no site: confere de novo o filme-data
+            async with self.sem:
+                novo = await self.codigo_player(sess, mid)
+            if novo and novo != code:
+                code = novo
+                url = await self._tentar_resolver(sess, code)
+        ok = False
+        if url:
+            ok = await self.toca(url)
+        agora = agora_iso()
+        item = {
+            "id": mid, "nome": m["nome"], "categoria": m["categoria"], "logo": m["logo"],
+            "codigo": code, "url": url if ok else (antigo.get("url") or ""),
+            "ativo": bool(ok),
+            "primeiro_visto": antigo.get("primeiro_visto") or agora,
+            "ultimo_ok": agora if ok else antigo.get("ultimo_ok", ""),
+            "falhas": 0 if ok else int(antigo.get("falhas", 0)) + 1,
+            "ultimo_teste": agora,
+        }
+        self._feitos += 1
+        if self._feitos % 50 == 0:
+            print(f"[{self._feitos}] processados...", flush=True)
+        return item
 
     # ---------------- execução ----------------
     async def executar(self, saida: Path, estado_path: Path, relatorio_path: Path):
+        meta_path = estado_path.parent / "meta.json"
+        meta_cache = {}
+        if meta_path.exists():
+            try:
+                meta_cache = json.loads(meta_path.read_text(encoding="utf-8"))
+            except Exception:
+                meta_cache = {}
         estado = {"versao": 1, "canais": {}}
         if estado_path.exists():
             try:
@@ -369,7 +403,7 @@ class Coletor:
                 ids = ids[: self.limite]
             await self.generos(sess)
 
-            tarefas = [self.processar(sess, i, estado) for i in ids]
+            tarefas = [self.processar(sess, i, estado, meta_cache) for i in ids]
             resultados = await asyncio.gather(*tarefas, return_exceptions=True)
 
         novos = 0
@@ -394,6 +428,7 @@ class Coletor:
 
         estado_path.parent.mkdir(parents=True, exist_ok=True)
         estado_path.write_text(json.dumps(estado, ensure_ascii=False, indent=1), encoding="utf-8")
+        meta_path.write_text(json.dumps(meta_cache, ensure_ascii=False), encoding="utf-8")
 
         ativos = [v for v in estado["canais"].values() if v.get("ativo") and v.get("url")]
         gerar_m3u(ativos, saida)
@@ -430,14 +465,17 @@ def gerar_m3u(canais: list, saida: Path):
 def main():
     ap = argparse.ArgumentParser(description="Coletor Pomfy -> M3U para SS IPTV")
     ap.add_argument("--limite", type=int, default=0, help="processa só os N primeiros (0 = todos)")
-    ap.add_argument("--concorrencia", type=int, default=6)
+    ap.add_argument("--concorrencia", type=int, default=20,
+                    help="requisições simultâneas (metadados/catálogo)")
+    ap.add_argument("--ffmpeg-conc", type=int, default=16,
+                    help="testes de reprodução simultâneos")
     ap.add_argument("--max-falhas", type=int, default=1,
                     help="nº de atualizações seguidas falhando antes de remover o canal")
     ap.add_argument("--saida", default=str(AQUI / "pomfy.m3u"))
     ap.add_argument("--estado", default=str(AQUI / "data" / "estado.json"))
     ap.add_argument("--relatorio", default=str(AQUI / "data" / "relatorio.json"))
     a = ap.parse_args()
-    c = Coletor(limite=a.limite, concorrencia=a.concorrencia, max_falhas=a.max_falhas)
+    c = Coletor(limite=a.limite, concorrencia=a.concorrencia, max_falhas=a.max_falhas, ffmpeg_conc=a.ffmpeg_conc)
     asyncio.run(c.executar(Path(a.saida), Path(a.estado), Path(a.relatorio)))
 
 

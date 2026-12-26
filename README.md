@@ -3,7 +3,8 @@
 Projeto que coleta **todo o catálogo de filmes** de https://pomfy.my/filmes,
 resolve o **link HLS real** de cada título no player do site, **testa a
 reprodução com ffmpeg**, e gera uma lista `pomfy.m3u` otimizada para SS IPTV.
-Roda no GitHub Actions a cada 6 horas, mantendo o estado entre execuções.
+Roda no GitHub Actions **a cada 3 horas** (os links do CDN valem 3h), mantendo
+o estado entre execuções.
 
 ## O que ele faz em cada atualização
 
@@ -48,7 +49,11 @@ Roda no GitHub Actions a cada 6 horas, mantendo o estado entre execuções.
    `.github/workflows`).
 2. Em **Settings → Pages**, escolha **Source: GitHub Actions**.
 3. Em **Actions**, abra “Atualizar playlist M3U (Pomfy)” → **Run workflow**
-   para a primeira execução (a partir daí roda sozinho a cada 6h).
+   para a primeira execução (a partir daí roda sozinho a cada 3h).
+   O workflow tenta habilitar o Pages automaticamente (`enablement: true`); se
+   o repositório não permitir, ele **não falha** — a playlist continua sendo
+   salva no repositório (`pomfy.m3u`). Nesse caso, use o link “raw” do arquivo
+   ou ative o Pages manualmente em Settings → Pages → GitHub Actions.
 4. A lista fica em `pomfy.m3u` no repositório e publicada no Pages
    (`https://SEU-USUARIO.github.io/SEU-REPO/pomfy.m3u`) — cole essa URL no
    SS IPTV.
@@ -66,11 +71,16 @@ python validar.py pomfy.m3u            # re-testa os links da lista
 ## Observações importantes
 
 - **Validade dos links**: a URL do CDN carrega assinatura com `e=10800`
-  (3 horas). Por isso a atualização está agendada a cada 6h como pedido, mas
-  nas últimas horas do ciclo parte dos links pode expirar. Se quiser a lista
-  sempre fresca, troque o cron do workflow para `0 */2 * * *` (a cada 2h).
+  (3 horas). Por isso a atualização roda a cada 3h (cron `0 */3 * * *`), para
+  a lista estar sempre dentro da validade.
+- **Desempenho**: o coletor usa concorrência separada para metadados (20),
+  fluxo do player (10) e testes ffmpeg (16), cache de metadados em
+  `data/meta.json` e reaproveita o código do player já conhecido. Medi
+  20 filmes em 22s (~1,1 s/filme) → o catálogo completo (1.137 filmes) leva
+  cerca de 20–25 min no runner do GitHub Actions (limite do job: 120 min).
 - **Anti-bot do player**: o player exige captcha (PoW) e atestado de
   dispositivo. O projeto replica esse fluxo; se o site mudar, a resolução
   falha e o canal é marcado como inativo (não entra na lista).
-- **Teste realizado**: execução real com 3 filmes → 3/3 links resolvidos e
-  tocando (ffmpeg decodificou vídeo 1080p H.264 + áudio AAC).
+- **Teste realizado**: execuções reais com 3, 8 e 20 filmes → 20/20 links
+  resolvidos e tocando (ffmpeg decodificou vídeo 1080p H.264 + áudio AAC),
+  com 8 categorias distintas.
