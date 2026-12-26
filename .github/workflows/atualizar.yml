@@ -2,9 +2,8 @@ name: Atualizar playlist M3U (Pomfy)
 
 on:
   schedule:
-    # a cada 6 horas (como pedido). Os links do CDN valem ~3h; se quiser a lista
-    # sempre fresca, troque por: '0 */2 * * *'
-    - cron: '0 */6 * * *'
+    # a cada 3 horas: os links do CDN valem 3h (e=10800), entao a lista fica sempre valida
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,9 +19,6 @@ jobs:
   atualizar:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,8 +36,8 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: Coletar catalogo, resolver links e gerar M3U
-        run: python coletor.py --concorrencia 6
+      - name: Coletar catalogo completo, resolver links e gerar M3U
+        run: python coletor.py --concorrencia 20 --ffmpeg-conc 16
 
       - name: Publicar arquivos do site
         run: |
@@ -54,14 +50,26 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pomfy.m3u data/estado.json data/relatorio.json 2>/dev/null || true
+          git add pomfy.m3u data/estado.json data/meta.json data/relatorio.json 2>/dev/null || true
           git diff --cached --quiet || git commit -m "chore: atualizar playlist ($(date -u +%Y-%m-%dT%H:%MZ))"
           git pull --rebase || true
           git push || true
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # Pages: tenta habilitar automaticamente; se o repositorio nao permitir,
+      # nao derruba o job (a playlist ja foi salva no repositorio acima)
+      - name: Configurar Pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+        with:
+          enablement: true
+
+      - name: Enviar artefato do Pages
+        uses: actions/upload-pages-artifact@v3
+        continue-on-error: true
         with:
           path: public
-      - id: deploy
+
+      - name: Publicar no Pages
+        id: deploy
         uses: actions/deploy-pages@v4
+        continue-on-error: true
