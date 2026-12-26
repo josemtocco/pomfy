@@ -1,0 +1,16 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="tmdb-12" tvg-name="Procurando Nemo" tvg-logo="https://image.tmdb.org/t/p/w500/djbivExXSZb0sTO8uYaaQC5vMRM.jpg" group-title="Animação" content-type="video",Procurando Nemo
+#EXTSIZE:medium
+#EXTVLCOPT:http-user-agent=VLC/3.0.20 LibVLC/3.0.20
+#EXTVLCOPT:http-referrer=https://pomfy.my/
+https://edge.rrfzaqyu.com/hls2/09/11983/,dxhz4kdlxici_x,lang/por/dxhz4kdlxici_por,.urlset/master.m3u8?t=RFH_btzAnQiYyVepBw2WhjgrefUmaZvW9wArFUUSJvY&s=1798321711&e=10800&f=59915284&srv=1060&asn=15169&sp=5500&p=0&fr=dxhz4kdlxici
+#EXTINF:-1 tvg-id="tmdb-24" tvg-name="Kill Bill: Volume 1" tvg-logo="https://image.tmdb.org/t/p/w500/6VDrtm6rLEW4hByVA45V0Gpime0.jpg" group-title="Ação" content-type="video",Kill Bill: Volume 1
+#EXTSIZE:medium
+#EXTVLCOPT:http-user-agent=VLC/3.0.20 LibVLC/3.0.20
+#EXTVLCOPT:http-referrer=https://pomfy.my/
+https://edge.edt3qntp.com/hls2/03/11104/,64i1p6nyz4pj_x,lang/por/64i1p6nyz4pj_por,.urlset/master.m3u8?t=6eH0iqpeZdEIxiWftmlHMrsG54vk64mwuji5vlIyVSc&s=1798321711&e=10800&f=55520704&srv=1070&asn=15169&sp=5500&p=0&fr=64i1p6nyz4pj
+#EXTINF:-1 tvg-id="tmdb-38" tvg-name="Brilho Eterno de uma Mente sem Lembranças" tvg-logo="https://image.tmdb.org/t/p/w500/huwNCvLZMET25n6QuOG7e1VwHss.jpg" group-title="Ficção científica" content-type="video",Brilho Eterno de uma Mente sem Lembranças
+#EXTSIZE:medium
+#EXTVLCOPT:http-user-agent=VLC/3.0.20 LibVLC/3.0.20
+#EXTVLCOPT:http-referrer=https://pomfy.my/
+https://edge.w9tqjf3p.com/hls2/05/12082/n1evbz9klo2e_x/master.m3u8?t=3lFKwQJ-skdxRwsP2DwRp0fvyBp5Cl7pS3NMccREefY&s=1798321711&e=10800&f=60411078&srv=1065&asn=15169&sp=5500&p=0
