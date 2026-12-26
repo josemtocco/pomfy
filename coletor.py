@@ -432,6 +432,7 @@ class Coletor:
 
         ativos = [v for v in estado["canais"].values() if v.get("ativo") and v.get("url")]
         gerar_m3u(ativos, saida)
+        gerar_m3u_relay(ativos, saida.with_name("pomfy_relay.m3u"))
 
         rel = dict(self.stats)
         rel["gerado_em"] = estado["atualizado_em"]
@@ -458,6 +459,22 @@ def gerar_m3u(canais: list, saida: Path):
         linhas.append(f"#EXTVLCOPT:http-user-agent={UA_VLC}")
         linhas.append("#EXTVLCOPT:http-referrer=https://pomfy.my/")
         linhas.append(c["url"])
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    saida.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+
+
+def gerar_m3u_relay(canais: list, saida: Path, host: str = "127.0.0.1:8765"):
+    """Lista que aponta para o relay.py local (resolve o link com o SEU IP)."""
+    linhas = ["#EXTM3U"]
+    for c in sorted(canais, key=lambda x: (x.get("categoria", ""), x.get("nome", ""))):
+        nome = _limpar(c["nome"])
+        cat = _limpar(c.get("categoria", "Filmes"))
+        logo = c.get("logo", "")
+        linhas.append(
+            f'#EXTINF:-1 tvg-id="tmdb-{c["id"]}" tvg-name="{nome}" tvg-logo="{logo}" '
+            f'group-title="{cat}" content-type="video",{nome}')
+        linhas.append("#EXTSIZE:medium")
+        linhas.append(f"http://{host}/play/{c['id']}")
     saida.parent.mkdir(parents=True, exist_ok=True)
     saida.write_text("\n".join(linhas) + "\n", encoding="utf-8")
 

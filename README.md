@@ -1,86 +1,86 @@
-# Pomfy M3U — lista para SS IPTV (atualização automática a cada 6h)
+# Pomfy M3U — lista para SS IPTV / VLC (atualização automática a cada 3h)
 
 Projeto que coleta **todo o catálogo de filmes** de https://pomfy.my/filmes,
 resolve o **link HLS real** de cada título no player do site, **testa a
-reprodução com ffmpeg**, e gera uma lista `pomfy.m3u` otimizada para SS IPTV.
-Roda no GitHub Actions **a cada 3 horas** (os links do CDN valem 3h), mantendo
-o estado entre execuções.
+reprodução com ffmpeg** e gera as listas M3U. Roda no GitHub Actions a cada
+3 horas e mantém o estado entre execuções.
 
-## O que ele faz em cada atualização
+## ⚠️ Por que a lista do GitHub não toca no seu VLC
 
-1. **Catálogo completo**: lê `https://pomfy.my/api/catalogo-movies` (todos os
-   1.137 filmes cadastrados, sem paginação — a lista já vem inteira).
-2. **Nome e categoria como no site**: busca título em pt-BR e gênero no TMDB
-   (mesmas chaves públicas que o site usa no navegador), com rotação de chave
-   em caso de limite de requisições.
-3. **Link real do player**: para cada filme chama
-   `https://pomfy.my/api/filme-data?id=ID` → obtém o código do player
-   (`pomfy-cdn.shop/e/CODIGO`), executa o fluxo do player:
-   atestado do dispositivo (ECDSA P-256) → captcha (PoW resolvido pelo
-   `pow_solver.mjs` em Node) → playback → decifra o payload AES-256-GCM e
-   extrai a URL `.m3u8` (HLS, com áudio e legendas em português).
-4. **Teste de reprodução**: cada link é decodificado por ffmpeg
-   (`-t 4`, vídeo + áudio). Só entra na lista o que toca de verdade.
-5. **Estado persistente** (`data/estado.json`): mantém os canais ativos,
-   remove os inativos (configurável com `--max-falhas N`, padrão 1) e
-   acrescenta os novos encontrados.
-6. **Gera `pomfy.m3u`** com:
-   - `content-type="video"` (barra de progresso no SS IPTV)
-   - `#EXTSIZE:medium` (botões médios)
-   - `group-title` = categoria/gênero do site
-   - `tvg-logo`, `tvg-name`, `tvg-id`
-   - `#EXTVLCOPT:http-user-agent` e `#EXTVLCOPT:http-referrer` (o CDN exige)
+O CDN do Pomfy (SprintCDN) **amarra o link HLS ao IP de quem pediu o playback**.
+O link gerado no GitHub Actions (IP do runner) ou em outra máquina devolve
+**404** quando aberto no seu VLC — não é erro da lista, é o bloqueio do CDN.
+O próprio player do site só toca porque pede o link na hora, do IP do usuário.
+
+**Solução:** o `relay.py` roda na sua rede. Ele pede o link usando o **seu IP**
+(o mesmo do VLC/SS IPTV) e redireciona (302) para o stream.
+
+## Como assistir
+
+```bash
+pip install -r requirements.txt      # precisa de Node.js (captcha) e ffmpeg
+git clone <seu-repo> && cd <seu-repo> # o repo já tem data/estado.json
+
+# 1) Modo servidor (recomendado — link sempre fresco)
+python relay.py                       # http://127.0.0.1:8765/lista.m3u
+python relay.py --host 0.0.0.0        # libera para a TV na mesma rede: http://IP-DO-PC:8765/lista.m3u
+
+# 2) Modo "uma vez" (gera M3U com links diretos, válidos ~3h, amarrados ao seu IP)
+python relay.py --gerar lista_local.m3u
+python relay.py --gerar lista_local.m3u --limite 50
+```
+
+- **VLC (no PC):** Abrir fluxo de rede → `http://127.0.0.1:8765/lista.m3u`
+- **SS IPTV (TV):** adicionar `http://IP-DO-PC:8765/lista.m3u` (use `--host 0.0.0.0`)
+- **Lista estática:** abra `lista_local.m3u` gerada pelo modo 2 (vale ~3h; rode de novo depois).
+
+## O que o GitHub Actions faz a cada 3 horas
+
+1. Lê o catálogo completo (`/api/catalogo-movies` — 1.137 filmes).
+2. Busca nome, gênero e capa (TMDB pt-BR, com cache em `data/meta.json`).
+3. Obtém o código do player de cada filme (`/api/filme-data?id=`).
+4. Resolve o link HLS (atestado ECDSA + captcha PoW + playback + AES-256-GCM)
+   e testa a reprodução com ffmpeg.
+5. Atualiza `data/estado.json`: mantém ativos, remove inativos
+   (`--max-falhas N`, padrão 1), acrescenta novos.
+6. Gera `pomfy.m3u` (links diretos do CDN) e `pomfy_relay.m3u` (links
+   `http://127.0.0.1:8765/play/ID` para usar com o `relay.py`).
 
 ## Arquivos
 
 | Arquivo | Função |
 |---|---|
-| `coletor.py` | coletor assíncrono (aiohttp) + resolução + teste ffmpeg + geração da M3U |
+| `coletor.py` | coletor assíncrono + resolução + teste ffmpeg + geração das M3U |
+| `relay.py` | resolvedor local: pede o link com o SEU IP e redireciona VLC/SS IPTV |
 | `pow_solver.mjs` | resolve o captcha PoW do player (Node.js) |
-| `validar.py` | re-testa todos os links de uma M3U já gerada (`python validar.py pomfy.m3u`) |
-| `data/estado.json` | estado entre atualizações (ativo/inativo, falhas, datas) |
-| `data/relatorio.json` | resumo de cada execução |
-| `.github/workflows/atualizar.yml` | agenda de 6h + publicação no GitHub Pages |
-| `requirements.txt` | `aiohttp`, `cryptography` |
+| `validar.py` | re-testa os links de uma M3U (`python validar.py lista.m3u`) |
+| `data/estado.json` | estado entre atualizações (código, ativo, falhas, datas) |
+| `data/meta.json` | cache de nome/gênero/capa |
+| `.github/workflows/atualizar.yml` | agenda de 3h + Pages (com `enablement` e `continue-on-error`) |
 
 ## Implantar no GitHub
 
-1. Crie um repositório e envie todos os arquivos (mantendo a pasta
-   `.github/workflows`).
-2. Em **Settings → Pages**, escolha **Source: GitHub Actions**.
-3. Em **Actions**, abra “Atualizar playlist M3U (Pomfy)” → **Run workflow**
-   para a primeira execução (a partir daí roda sozinho a cada 3h).
-   O workflow tenta habilitar o Pages automaticamente (`enablement: true`); se
-   o repositório não permitir, ele **não falha** — a playlist continua sendo
-   salva no repositório (`pomfy.m3u`). Nesse caso, use o link “raw” do arquivo
-   ou ative o Pages manualmente em Settings → Pages → GitHub Actions.
-4. A lista fica em `pomfy.m3u` no repositório e publicada no Pages
-   (`https://SEU-USUARIO.github.io/SEU-REPO/pomfy.m3u`) — cole essa URL no
-   SS IPTV.
+1. Envie os arquivos (mantendo `.github/workflows`).
+2. **Settings → Pages → Source: GitHub Actions** (o workflow também tenta
+   habilitar sozinho com `enablement: true`; se falhar, não derruba o job).
+3. **Actions → Atualizar playlist M3U (Pomfy) → Run workflow** (depois roda
+   sozinho a cada 3h).
+4. Para assistir, clone o repo (ou baixe `data/estado.json`) e rode o
+   `relay.py` na sua rede.
 
-## Rodar localmente
+## Parâmetros úteis
 
 ```bash
-pip install -r requirements.txt
-# precisa de ffmpeg e node instalados
-python coletor.py                      # catálogo inteiro
-python coletor.py --limite 5           # teste rápido com 5 filmes
-python validar.py pomfy.m3u            # re-testa os links da lista
+python coletor.py --limite 5 --concorrencia 20 --ffmpeg-conc 16
+python coletor.py --max-falhas 3     # só remove após 3 atualizações falhando
+python validar.py pomfy.m3u
 ```
 
-## Observações importantes
+## Observações
 
-- **Validade dos links**: a URL do CDN carrega assinatura com `e=10800`
-  (3 horas). Por isso a atualização roda a cada 3h (cron `0 */3 * * *`), para
-  a lista estar sempre dentro da validade.
-- **Desempenho**: o coletor usa concorrência separada para metadados (20),
-  fluxo do player (10) e testes ffmpeg (16), cache de metadados em
-  `data/meta.json` e reaproveita o código do player já conhecido. Medi
-  20 filmes em 22s (~1,1 s/filme) → o catálogo completo (1.137 filmes) leva
-  cerca de 20–25 min no runner do GitHub Actions (limite do job: 120 min).
-- **Anti-bot do player**: o player exige captcha (PoW) e atestado de
-  dispositivo. O projeto replica esse fluxo; se o site mudar, a resolução
-  falha e o canal é marcado como inativo (não entra na lista).
-- **Teste realizado**: execuções reais com 3, 8 e 20 filmes → 20/20 links
-  resolvidos e tocando (ffmpeg decodificou vídeo 1080p H.264 + áudio AAC),
-  com 8 categorias distintas.
+- **Validade do link:** a URL do CDN tem assinatura de 3h (`e=10800`), por isso
+  a atualização é a cada 3h e o relay renova o link a cada ~1h de cache.
+- **Desempenho:** 20 filmes em 22s (~1,1 s/filme) → catálogo completo em
+  ~20–25 min no runner (limite do job: 120 min).
+- **Teste realizado:** 3, 8 e 20 filmes → todos resolvidos e tocando no
+  ffmpeg (1080p H.264 + AAC); relay testado de ponta a ponta (302 → m3u8 → OK).
