@@ -101,6 +101,9 @@ http://127.0.0.1:8765/play/424
 #EXTINF:-1 tvg-id="tmdb-644" tvg-name="A.I.: Inteligência Artificial" tvg-logo="https://image.tmdb.org/t/p/w500/4dA35CjbquEvF3t7aevWv9zHEyI.jpg" group-title="Drama" content-type="video",A.I.: Inteligência Artificial
 #EXTSIZE:medium
 http://127.0.0.1:8765/play/644
+#EXTINF:-1 tvg-id="tmdb-289" tvg-name="Casablanca" tvg-logo="https://image.tmdb.org/t/p/w500/3XxWPlKMfSTDCpWRgjljm5Xw5zX.jpg" group-title="Drama" content-type="video",Casablanca
+#EXTSIZE:medium
+http://127.0.0.1:8765/play/289
 #EXTINF:-1 tvg-id="tmdb-550" tvg-name="Clube da Luta" tvg-logo="https://image.tmdb.org/t/p/w500/mCICnh7QBH0gzYaTQChBDDVIKdm.jpg" group-title="Drama" content-type="video",Clube da Luta
 #EXTSIZE:medium
 http://127.0.0.1:8765/play/550
