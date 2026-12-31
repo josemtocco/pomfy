@@ -17,9 +17,6 @@ http://127.0.0.1:8765/play/105
 #EXTINF:-1 tvg-id="tmdb-165" tvg-name="De Volta para o Futuro II" tvg-logo="https://image.tmdb.org/t/p/w500/pbX7hM03cHmpMPbpZ3lYmF2aABK.jpg" group-title="Aventura" content-type="video",De Volta para o Futuro II
 #EXTSIZE:medium
 http://127.0.0.1:8765/play/165
-#EXTINF:-1 tvg-id="tmdb-675" tvg-name="Harry Potter e a Ordem da Fênix" tvg-logo="https://image.tmdb.org/t/p/w500/tIf9aUyNljda9MG1pjlOLHCZ3b0.jpg" group-title="Aventura" content-type="video",Harry Potter e a Ordem da Fênix
-#EXTSIZE:medium
-http://127.0.0.1:8765/play/675
 #EXTINF:-1 tvg-id="tmdb-120" tvg-name="O Senhor dos Anéis: A Sociedade do Anel" tvg-logo="https://image.tmdb.org/t/p/w500/tlvsNCwWEIgwAM23aNzTmMIcPEZ.jpg" group-title="Aventura" content-type="video",O Senhor dos Anéis: A Sociedade do Anel
 #EXTSIZE:medium
 http://127.0.0.1:8765/play/120
@@ -95,6 +92,9 @@ http://127.0.0.1:8765/play/242
 #EXTINF:-1 tvg-id="tmdb-101" tvg-name="O Profissional" tvg-logo="https://image.tmdb.org/t/p/w500/lNyuX5XibtzRImuhACGy42jHXIs.jpg" group-title="Crime" content-type="video",O Profissional
 #EXTSIZE:medium
 http://127.0.0.1:8765/play/101
+#EXTINF:-1 tvg-id="tmdb-107" tvg-name="Snatch: Porcos e Diamantes" tvg-logo="https://image.tmdb.org/t/p/w500/fnbXu4HYTsOvbibOjnq8zF0Q7pe.jpg" group-title="Crime" content-type="video",Snatch: Porcos e Diamantes
+#EXTSIZE:medium
+http://127.0.0.1:8765/play/107
 #EXTINF:-1 tvg-id="tmdb-424" tvg-name="A Lista de Schindler" tvg-logo="https://image.tmdb.org/t/p/w500/lfJAj9OGsiSsbFxouRkGKqibHxf.jpg" group-title="Drama" content-type="video",A Lista de Schindler
 #EXTSIZE:medium
 http://127.0.0.1:8765/play/424
